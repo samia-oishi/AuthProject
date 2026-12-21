@@ -31,3 +31,6 @@ pnpm-debug.log*
 backendplan.md
 frontendplan.md
 testplan.md
+
+# Turborepo cache
+.turbo/

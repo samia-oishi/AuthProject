@@ -6,10 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "check-types": "tsc --noEmit"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.22",
+    "@repo/contracts": "*",
     "@tanstack/react-query": "^5.108.8",
     "@tanstack/react-query-devtools": "^5.108.8",
     "next": "16.5.3",
