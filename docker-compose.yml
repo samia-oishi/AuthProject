@@ -1,0 +1,35 @@
+# Two programs our backend needs, each running in its own Docker container.
+# Start both:  docker compose up -d      Stop both:  docker compose stop
+services:
+  # ── PostgreSQL: the database ──
+  db:
+    image: postgres:16-alpine          
+    # the official Postgres 16 image (small "alpine" version)
+    container_name: authproject-db
+    environment:                       
+    # creates this user, password and database on first start
+      POSTGRES_USER: authproject
+      POSTGRES_PASSWORD: authproject   
+      # fine on your laptop; never use a password like this on a server
+      POSTGRES_DB: authproject
+    ports:
+      - "5433:5432"                    
+      # YOUR computer's port 5433 → the container's port 5432      
+      # (5432 on your computer is already used by express-task-db)
+    volumes:
+      - authproject-db-data:/var/lib/postgresql/data   # keeps the data when the container stops
+    healthcheck:                       # lets "docker compose ps" show (healthy) once Postgres is ready
+      test: ["CMD-SHELL", "pg_isready -U authproject"]
+      interval: 5s
+      retries: 5
+
+  # ── Mailpit: a fake email server that catches every email ──
+  mail:
+    image: axllent/mailpit
+    container_name: authproject-mail
+    ports:
+      - "1025:1025"                    # SMTP: the backend sends emails here
+      - "8025:8025"                    # web page: you read the emails at http://localhost:8025
+
+volumes:
+  authproject-db-data:
