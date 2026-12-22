@@ -34,3 +34,6 @@ testplan.md
 
 # Turborepo cache
 .turbo/
+
+# Generated FRD PDF
+frd.pdf
