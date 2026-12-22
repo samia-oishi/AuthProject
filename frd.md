@@ -1089,7 +1089,7 @@ first adds the thing it checks.
 | --------------------------------------- | ---- | --------------------- | --------------------------------------------- | -------------------------------------------------- |
 | `GET /api/health`                       | —    | —                     | —                                             | 200 `{ status: 'ok' }`                             |
 | `GET /api/auth/session`                 | —    | —                     | —                                             | 200 `{ authenticated, user?, csrfToken }`          |
-| `POST /api/auth/signup`                 | —    | ✓                     | `{ email, password }`                         | 202 + `signup_token`                               |
+| `POST /api/auth/signup`                 | —    | ✓                     | `{ email, password }`                         | 201 + `signup_token`                               |
 | `POST /api/auth/verify-email`           | —    | ✓                     | `{ code }`                                    | 200 `{ message, redirect: '/signin' }`             |
 | `POST /api/auth/resend-otp`             | —    | ✓                     | `{}`                                          | 200 `{ message }`                                  |
 | `POST /api/auth/signin`                 | —    | ✓                     | `{ email, password, rememberMe?, returnTo? }` | 200 `{ user, csrfToken, redirect }` + `sid`        |
