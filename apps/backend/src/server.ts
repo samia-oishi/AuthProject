@@ -1,5 +1,6 @@
 import { app } from '@/app';
 import { env } from '@/config/env';
+import { pool } from '@/data/db';
 
 /**
  * The entry point: `npm run dev -w backend` runs this file.
@@ -14,10 +15,13 @@ const server = app.listen(env.PORT, (error) => {
   console.log(`✅ API listening on http://localhost:${env.PORT}/api`);
 });
 
-/** Ctrl+C sends SIGINT; Docker/hosting sends SIGTERM. Finish open requests, then exit. */
+/** Ctrl+C sends SIGINT; Docker/hosting sends SIGTERM. Finish open requests, close the DB, exit. */
 function shutdown(signal: string) {
   console.log(`\n${signal} received, shutting down…`);
-  server.close(() => process.exit(0));
+  server.close(async () => {
+    await pool.end(); // close every database connection
+    process.exit(0);
+  });
 }
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
