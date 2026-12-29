@@ -1,6 +1,6 @@
 # Technical Design Document: AuthProject
 
-Based on `frd.md` v3.3. IDs such as `F0001-US-1`, `FR-9` and `AC-10` point to that document.
+Based on `frd.md` v3.5. IDs such as `F0001-US-1`, `FR-9` and `AC-10` point to that document.
 
 ## Overview
 
@@ -87,9 +87,8 @@ Sign-ups waiting for their code, with the profile fields typed at sign-up.
 |---|---|---|---|---|
 | `id` | uuid | no | `defaultRandom()` | PK |
 | `signup_token_hash` | varchar(64) | no | — | SHA-256 of the `signup_token` cookie |
-| `email` | varchar(254) | no | — | **Not** unique: several browsers may try the same email |
+| `email` | varchar(254) | no | — | Unique: one waiting sign-up per email. A newer sign-up overwrites it |
 | `password_hash` | text | no | — | argon2id. Copied to `users` after the right code |
-| `display_name` | varchar(50) | no | — | Already cleaned. Copied to `profiles` after the right code |
 | `username` | varchar(30) | no | — | Lowercase. **Not** unique: checked again at verify |
 | `bio` | varchar(280) | yes | — | `NULL` = no bio |
 | `attempts` | integer | no | `0` | Wrong codes typed. The 5th deletes the row |
@@ -97,11 +96,11 @@ Sign-ups waiting for their code, with the profile fields typed at sign-up.
 | `created_at` | timestamptz | no | `now()` | |
 
 - `signup_token_hash` is unique: a cookie leads to one sign-up.
-- Index on `email`.
+- `email` is unique: a sign-up for an email that already has one waiting replaces it (`ON CONFLICT (email) DO UPDATE`).
 
 ### 3.4 `otp_codes`
 
-Sign-up codes. Signing up again in the same browser replaces the sign-up and its code.
+Sign-up codes. A newer sign-up for the same email, or from the same browser, replaces the sign-up and its code.
 
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
@@ -120,7 +119,6 @@ One profile per user, created with the account at verify.
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | `user_id` | uuid | no | — | PK, and FK `users.id`, on delete cascade |
-| `display_name` | varchar(50) | no | — | Trimmed, repeated spaces removed |
 | `username` | varchar(30) | no | — | Unique, lowercase |
 | `bio` | varchar(280) | yes | — | `NULL` = no bio. Plain text, never HTML |
 | `created_at` | timestamptz | no | `now()` | |
@@ -174,12 +172,12 @@ any endpoint and are not repeated here.
 |---|---|---|---|---|
 | 4.1 | nothing | — | Runs `select 1` on the database | `200 { status: 'ok' }`<br>Database down → `503` |
 | 4.2 | `sid` | 1. A valid session: no `sid` cookie → `401` straight away, nothing to check. With a `sid`: the session is known, under 12 h old and used in the last hour | Reads who is signed in; updates "last seen" at most once a minute | `200 { user, csrfToken }`<br>`401 UNAUTHORIZED` |
-| 4.3 | `{ email, password, displayName, username, bio? }` | 1. Origin<br>2. Rate limit: 10 per hour per IP<br>3. Field rules<br>4. Email has no account<br>5. Username not taken<br>6. Password is not the email<br>7. At most 3 code emails per hour to this email | Hashes the password; in one transaction replaces this browser's old sign-up, saves the pending sign-up with the profile fields and its code, and queues the code email | `201 { message, next }` + `signup_token` cookie (30 min)<br>`400 VALIDATION_ERROR`, `409 ACCOUNT_EXISTS`, `409 USERNAME_TAKEN`, `429 RATE_LIMITED` |
+| 4.3 | `{ email, password, username, bio? }` | 1. Origin<br>2. Rate limit: 10 per hour per IP<br>3. Field rules<br>4. Email has no account<br>5. Username not taken<br>6. Password is not the email<br>7. At most 3 code emails per hour to this email | Hashes the password; in one transaction replaces this browser's old sign-up and any waiting sign-up for this email, saves the pending sign-up with the profile fields and its code, and queues the code email | `201 { message, next }` + `signup_token` cookie (30 min)<br>`400 BAD_REQUEST`, `409 ACCOUNT_EXISTS`, `409 USERNAME_TAKEN`, `429 RATE_LIMITED` |
 | 4.4 | `{ code }` + the `signup_token` cookie | 1. Origin<br>2. Rate limit: 30 per 15 min per IP, 10 per sign-up<br>3. Code is 6 digits<br>4. The sign-up exists and hasn't expired<br>5. The code matches (5 tries) | In one transaction creates the `users` row and its `profiles` row, then deletes the sign-up. Does **not** sign in | `200 { message, redirect: '/signin' }`, cookie cleared<br>`400 WRONG_CODE` (+ `attemptsLeft`), `400 INVALID_OR_EXPIRED_CODE`, `409 ACCOUNT_EXISTS`, `409 USERNAME_TAKEN` |
 | 4.5 | `{ email, password, returnTo? }` | 1. Origin<br>2. Rate limit: 20 per 15 min per IP, 10 per IP + email<br>3. Field rules<br>4. The account exists<br>5. The password matches | Replaces this browser's old session, keeps at most 10 sessions per user, creates a new session with a new CSRF secret; makes `returnTo` safe | `200 { user, csrfToken, redirect }` + `sid` cookie (no `Max-Age`)<br>`401 INVALID_CREDENTIALS`, always the same body |
 | 4.6 | `{}` + `sid` | 1. Origin<br>2. With a session: the CSRF token<br>3. The body is empty | Deletes this browser's session only, then clears the cookie | `200 { message: 'You are signed out.' }`, `sid` cleared<br>No session → `200` "Already signed out."<br>`403`, `400`; database down → `503`, cookie kept |
 | 4.7 | `sid` | 1. A valid session | Reads the profile of the user in the session (never an ID from the request) | `200 { profile }`<br>`401 UNAUTHORIZED` |
-| 4.8 | the changed fields + `sid` + `X-CSRF-Token` | 1. Origin<br>2. With a session: the CSRF token<br>3. A valid session (none → `401`)<br>4. Rate limit: 30 per 15 min per user<br>5. Field rules, at least one field, no unknown key<br>6. Username not taken | Updates only the fields sent | `200 { profile }`<br>`400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `409 USERNAME_TAKEN`, `429 RATE_LIMITED` |
+| 4.8 | the changed fields + `sid` + `X-CSRF-Token` | 1. Origin<br>2. With a session: the CSRF token<br>3. A valid session (none → `401`)<br>4. Rate limit: 30 per 15 min per user<br>5. Field rules, at least one field, no unknown key<br>6. Username not taken | Updates only the fields sent | `200 { profile }`<br>`400 BAD_REQUEST`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `409 USERNAME_TAKEN`, `429 RATE_LIMITED` |
 
 ### 4.0 Shared by every endpoint
 
@@ -194,15 +192,14 @@ session. Guest requests (sign up, verify email, sign in) send no token: the Orig
 **Error body.** `fields`, `attemptsLeft` and `retryAfter` appear only when they apply:
 
 ```json
-{ "error": { "code": "VALIDATION_ERROR", "message": "Please fix the highlighted fields.", "fields": { "email": "Enter a valid email address." } } }
+{ "error": { "code": "BAD_REQUEST", "message": "Please fix the highlighted fields.", "fields": { "email": "Enter a valid email address." } } }
 ```
 
 **Errors any endpoint can return.** The endpoints below list only their own errors.
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | A field is wrong, or an unknown field was sent |
-| 400 | `INVALID_JSON` | The body is not valid JSON |
+| 400 | `BAD_REQUEST` | A field is wrong, an unknown field was sent, or the body is not valid JSON (then without `fields`) |
 | 401 | `UNAUTHORIZED` | Sign-in is needed |
 | 403 | `FORBIDDEN` | A foreign origin, or (with a session) a missing or wrong CSRF token |
 | 404 | `NOT_FOUND` | Unknown route |
@@ -219,15 +216,13 @@ session. Guest requests (sign up, verify email, sign in) send no token: the Orig
 | New password | "Use at least 12 characters." · "Use at most 128 characters." · "Your password must not be your email address." |
 | Existing password | "Enter your password." |
 | `code` | "Enter the 6-digit code." |
-| `displayName` | "Enter a display name." · "Use at most 50 characters." · "Display name has invalid characters." |
-| `username` | "Use 3–30 letters, numbers or underscores." · "That username is not available." (reserved) |
+| `username` | "Choose a username." · "Use 3–30 letters, numbers or underscores." · "That username is not available." (reserved) |
 | `bio` | "Use at most 280 characters." |
 
 **Profile fields** (sign-up and edit)
 
 | Field | Type | Validation |
 |---|---|---|
-| `displayName` | string | Spaces trimmed and squashed, 1–50 characters, no invisible characters |
 | `username` | string | Trimmed, lowercased, 3–30 of `a-z 0-9 _`, not reserved |
 | `bio` | string or `null` | Trimmed, at most 280 characters. Empty becomes `null`. Stored as typed, never as HTML |
 
@@ -260,7 +255,7 @@ Technical, F0002-US-1, F0002-US-3 · FR-3, FR-20, FR-21 · AC-2, AC-30, AC-32, A
 **Response** `200`
 
 ```json
-{ "user": { "id": "3f0c2b9e-7a41-4c55-9d1e-0b8a6f2d1c34", "email": "alice@example.com", "displayName": "Alice Smith" }, "csrfToken": "9f2c4e…" }
+{ "user": { "id": "3f0c2b9e-7a41-4c55-9d1e-0b8a6f2d1c34", "email": "alice@example.com", "username": "alice_01" }, "csrfToken": "9f2c4e…" }
 ```
 
 | Error | Code | When |
@@ -271,25 +266,24 @@ Technical, F0002-US-1, F0002-US-3 · FR-3, FR-20, FR-21 · AC-2, AC-30, AC-32, A
 1. `loadSession` finds the session, as it does on every request. Past 12 hours, or unused for 1 hour → deleted.
    `last_seen_at` is updated at most once a minute.
 2. `requireAuth`: no session → 401.
-3. `getSessionUser` (the display name comes from `profiles`), and a token made from the session's secret.
+3. `getSessionUser` (the username comes from `profiles`), and a token made from the session's secret.
 
 ---
 
 ### 4.3 `POST /api/auth/signup`
 
-F0001-US-1 · FR-6, FR-8 to FR-12 · AC-7 to AC-16 · Limit: 10 per hour per IP
+F0001-US-1 · FR-6, FR-8 to FR-12 · AC-7 to AC-16, AC-22 · Limit: 10 per hour per IP
 
 **Request**
 
 ```json
-{ "email": "alice@example.com", "password": "correct horse battery", "displayName": "Alice Smith", "username": "alice_01", "bio": "Hello!" }
+{ "email": "alice@example.com", "password": "correct horse battery", "username": "alice_01", "bio": "Hello!" }
 ```
 
 | Field | Type | Required | Validation |
 |---|---|---|---|
 | `email` | string | yes | Trimmed, lowercased, valid address, at most 254 characters |
 | `password` | string | yes | 12–128 characters, never trimmed, not the email |
-| `displayName` | string | yes | Profile field rules (§4.0) |
 | `username` | string | yes | Profile field rules (§4.0) |
 | `bio` | string or `null` | no | Profile field rules (§4.0) |
 
@@ -311,16 +305,18 @@ F0001-US-1 · FR-6, FR-8 to FR-12 · AC-7 to AC-16 · Limit: 10 per hour per IP
 3. Check that the password is not the email.
 4. `assertCodeEmailQuota`: 3 already → 429.
 5. Hash the password; create the token and the code.
-6. In one transaction: delete this browser's old sign-up, `insertPending` (with the profile fields), `insertOtp`,
-   `enqueueEmail` (`signup_otp`).
+6. In one transaction: delete this browser's old sign-up; `insertPending` (with the profile fields), which
+   overwrites another browser's waiting sign-up for this email (`ON CONFLICT (email) DO UPDATE`); delete that
+   row's old codes; `insertOtp`; `enqueueEmail` (`signup_otp`).
 
-To get a new code, the visitor signs up again in the same browser. The old sign-up and its code are replaced.
+To get a new code, the visitor signs up again. The old sign-up and its code are replaced, whichever browser
+signs up: only the newest code works.
 
 ---
 
 ### 4.4 `POST /api/auth/verify-email`
 
-F0001-US-2 · FR-13, FR-14 · AC-17 to AC-24 · Limit: 30 per 15 min per IP, 10 per sign-up cookie
+F0001-US-2 · FR-13, FR-14 · AC-17 to AC-21, AC-23, AC-24 · Limit: 30 per 15 min per IP, 10 per sign-up cookie
 
 **Request** + `signup_token` cookie
 
@@ -342,7 +338,7 @@ F0001-US-2 · FR-13, FR-14 · AC-17 to AC-24 · Limit: 30 per 15 min per IP, 10 
 |---|---|---|
 | 400 | `WRONG_CODE` | Wrong or expired code. Has `attemptsLeft` |
 | 400 | `INVALID_OR_EXPIRED_CODE` | No cookie, expired sign-up, or 5th wrong code. Clears the cookie |
-| 409 | `ACCOUNT_EXISTS` | Another browser verified this email first. Clears the cookie |
+| 409 | `ACCOUNT_EXISTS` | The email got an account after sign-up (a rare race). Clears the cookie |
 | 409 | `USERNAME_TAKEN` | Another account took the username after sign-up. Deletes the sign-up and clears the cookie |
 
 **Logic** (`verifyEmail`, one transaction)
@@ -375,7 +371,7 @@ per IP, 10 per IP + email
 **Response** `200`. Sets `sid` with no `Max-Age`, so it ends when the browser closes. The session lasts at most 12 hours
 
 ```json
-{ "user": { "id": "3f0c2b9e-7a41-4c55-9d1e-0b8a6f2d1c34", "email": "alice@example.com", "displayName": "Alice Smith" }, "csrfToken": "9f2c4e…", "redirect": "/profile" }
+{ "user": { "id": "3f0c2b9e-7a41-4c55-9d1e-0b8a6f2d1c34", "email": "alice@example.com", "username": "alice_01" }, "csrfToken": "9f2c4e…", "redirect": "/profile" }
 ```
 
 | Error | Code | When |
@@ -401,7 +397,7 @@ F0002-US-4 · FR-22, FR-23 · AC-35 to AC-39 · No CSRF token needed without a s
 {}
 ```
 
-**Validation:** the body must be empty. Any key, such as `scope`, → 400 `VALIDATION_ERROR`. There is no `GET` (404).
+**Validation:** the body must be empty. Any key, such as `scope`, → 400 `BAD_REQUEST`. There is no `GET` (404).
 
 **Response** `200`. Clears `sid`
 
@@ -427,7 +423,7 @@ F0003-US-1 · FR-24, FR-25 · AC-40, AC-62, AC-63
 **Response** `200`. Every account has a profile
 
 ```json
-{ "profile": { "displayName": "Alice Smith", "username": "alice_01", "bio": "Hello!", "createdAt": "2026-12-23T10:00:00.000Z", "updatedAt": "2026-12-23T10:00:00.000Z" } }
+{ "profile": { "username": "alice_01", "bio": "Hello!", "createdAt": "2026-12-23T10:00:00.000Z", "updatedAt": "2026-12-23T10:00:00.000Z" } }
 ```
 
 **Logic:** `findProfile` with the user ID from the session, never from the request.
@@ -444,7 +440,7 @@ F0003-US-2 · FR-9, FR-24, FR-26, FR-27 · AC-41 to AC-44 · Limit: 30 per 15 mi
 { "bio": "New bio" }
 ```
 
-**Validation:** at least one of `displayName`, `username`, `bio`. Each follows the profile field rules (§4.0). `{}` or an
+**Validation:** at least one of `username`, `bio`. Each follows the profile field rules (§4.0). `{}` or an
 unknown key → 400.
 
 **Response** `200`: the same body as §4.7
