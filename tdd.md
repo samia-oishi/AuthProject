@@ -1,6 +1,6 @@
 # Technical Design Document: AuthProject
 
-Based on `frd.md` v3.0. IDs such as `F0001-US-1`, `FR-9` and `AC-10` point to that document.
+Based on `frd.md` v3.3. IDs such as `F0001-US-1`, `FR-9` and `AC-10` point to that document.
 
 ## Overview
 
@@ -21,7 +21,8 @@ website.
 | Term | Meaning |
 |---|---|
 | Session | One signed-in browser, found through the `sid` cookie |
-| CSRF token | A value in the `X-CSRF-Token` header that proves the request came from our site |
+| CSRF token | A value in the `X-CSRF-Token` header that proves a signed-in request came from our site. Guests have none |
+| Origin check | Refusing a POST or PATCH whose `Origin` header is another website. The only CSRF check for guests |
 | Pending sign-up | A sign-up whose emailed code has not been typed yet |
 | Outbox | The table where emails wait until the worker sends them |
 
@@ -53,7 +54,6 @@ One row per verified account.
 | `id` | uuid | no | `defaultRandom()` | PK |
 | `email` | varchar(254) | no | — | Unique, always lowercase |
 | `password_hash` | text | no | — | argon2id |
-| `is_active` | boolean | no | `true` | `false` = disabled account |
 | `created_at` | timestamptz | no | `now()` | |
 | `updated_at` | timestamptz | no | `now()` | Refreshed by Drizzle on every update |
 
@@ -158,7 +158,7 @@ Emails waiting to be sent, and recently finished ones.
 | # | Endpoint | Purpose | Sign-in needed |
 |---|---|---|---|
 | 4.1 | `GET /api/health` | Check the API and database | no |
-| 4.2 | `GET /api/auth/session` | Who am I, plus a CSRF token | no |
+| 4.2 | `GET /api/auth/session` | Who am I, plus my CSRF token | yes |
 | 4.3 | `POST /api/auth/signup` | Start a sign-up | no |
 | 4.4 | `POST /api/auth/verify-email` | Create the account with the code | no |
 | 4.5 | `POST /api/auth/signin` | Sign in | no |
@@ -166,14 +166,30 @@ Emails waiting to be sent, and recently finished ones.
 | 4.7 | `GET /api/profile` | Read my profile | yes |
 | 4.8 | `PATCH /api/profile` | Edit my profile | yes |
 
+**What each endpoint does.** Checks run top to bottom; the first one that fails answers. "Origin" means a foreign
+`Origin` header → `403 FORBIDDEN`. The shared errors in §4.0 (bad JSON, body too large, database down) can come from
+any endpoint and are not repeated here.
+
+| # | Sends | Checks, in order | Does | Returns |
+|---|---|---|---|---|
+| 4.1 | nothing | — | Runs `select 1` on the database | `200 { status: 'ok' }`<br>Database down → `503` |
+| 4.2 | `sid` | 1. A valid session: no `sid` cookie → `401` straight away, nothing to check. With a `sid`: the session is known, under 12 h old and used in the last hour | Reads who is signed in; updates "last seen" at most once a minute | `200 { user, csrfToken }`<br>`401 UNAUTHORIZED` |
+| 4.3 | `{ email, password, displayName, username, bio? }` | 1. Origin<br>2. Rate limit: 10 per hour per IP<br>3. Field rules<br>4. Email has no account<br>5. Username not taken<br>6. Password is not the email<br>7. At most 3 code emails per hour to this email | Hashes the password; in one transaction replaces this browser's old sign-up, saves the pending sign-up with the profile fields and its code, and queues the code email | `201 { message, next }` + `signup_token` cookie (30 min)<br>`400 VALIDATION_ERROR`, `409 ACCOUNT_EXISTS`, `409 USERNAME_TAKEN`, `429 RATE_LIMITED` |
+| 4.4 | `{ code }` + the `signup_token` cookie | 1. Origin<br>2. Rate limit: 30 per 15 min per IP, 10 per sign-up<br>3. Code is 6 digits<br>4. The sign-up exists and hasn't expired<br>5. The code matches (5 tries) | In one transaction creates the `users` row and its `profiles` row, then deletes the sign-up. Does **not** sign in | `200 { message, redirect: '/signin' }`, cookie cleared<br>`400 WRONG_CODE` (+ `attemptsLeft`), `400 INVALID_OR_EXPIRED_CODE`, `409 ACCOUNT_EXISTS`, `409 USERNAME_TAKEN` |
+| 4.5 | `{ email, password, returnTo? }` | 1. Origin<br>2. Rate limit: 20 per 15 min per IP, 10 per IP + email<br>3. Field rules<br>4. The account exists<br>5. The password matches | Replaces this browser's old session, keeps at most 10 sessions per user, creates a new session with a new CSRF secret; makes `returnTo` safe | `200 { user, csrfToken, redirect }` + `sid` cookie (no `Max-Age`)<br>`401 INVALID_CREDENTIALS`, always the same body |
+| 4.6 | `{}` + `sid` | 1. Origin<br>2. With a session: the CSRF token<br>3. The body is empty | Deletes this browser's session only, then clears the cookie | `200 { message: 'You are signed out.' }`, `sid` cleared<br>No session → `200` "Already signed out."<br>`403`, `400`; database down → `503`, cookie kept |
+| 4.7 | `sid` | 1. A valid session | Reads the profile of the user in the session (never an ID from the request) | `200 { profile }`<br>`401 UNAUTHORIZED` |
+| 4.8 | the changed fields + `sid` + `X-CSRF-Token` | 1. Origin<br>2. With a session: the CSRF token<br>3. A valid session (none → `401`)<br>4. Rate limit: 30 per 15 min per user<br>5. Field rules, at least one field, no unknown key<br>6. Username not taken | Updates only the fields sent | `200 { profile }`<br>`400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `409 USERNAME_TAKEN`, `429 RATE_LIMITED` |
+
 ### 4.0 Shared by every endpoint
 
-Technical · FR-2, FR-4, FR-5, FR-28, FR-29 · AC-3, AC-4, AC-65 to AC-71
+Technical · FR-2, FR-4, FR-5, FR-27, FR-28 · AC-3, AC-4, AC-64 to AC-70
 
 **Request chain:** security headers → JSON body → cookies → session check → CSRF check → sign-in check → rate limit →
 validation → controller → service.
 
-**Headers:** `Content-Type: application/json` when there is a body. `X-CSRF-Token` on every POST, PATCH and DELETE.
+**Headers:** `Content-Type: application/json` when there is a body. `X-CSRF-Token` on every POST, PATCH and DELETE made with a
+session. Guest requests (sign up, verify email, sign in) send no token: the Origin check alone protects them (FR-5).
 
 **Error body.** `fields`, `attemptsLeft` and `retryAfter` appear only when they apply:
 
@@ -187,8 +203,8 @@ validation → controller → service.
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | A field is wrong, or an unknown field was sent |
 | 400 | `INVALID_JSON` | The body is not valid JSON |
-| 401 | `UNAUTHENTICATED` | Sign-in is needed |
-| 403 | `CSRF_FAILED` | Missing or wrong CSRF token, or a foreign origin |
+| 401 | `UNAUTHORIZED` | Sign-in is needed |
+| 403 | `FORBIDDEN` | A foreign origin, or (with a session) a missing or wrong CSRF token |
 | 404 | `NOT_FOUND` | Unknown route |
 | 413 | `PAYLOAD_TOO_LARGE` | The body is over 10 kB |
 | 429 | `RATE_LIMITED` | Too many requests. Has `retryAfter` |
@@ -237,27 +253,25 @@ Technical · FR-1, FR-2 · AC-1
 
 ### 4.2 `GET /api/auth/session`
 
-Technical, F0002-US-1, F0002-US-3 · FR-3, FR-20, FR-21, FR-22 · AC-2, AC-30, AC-32, AC-33, AC-34, AC-70
+Technical, F0002-US-1, F0002-US-3 · FR-3, FR-20, FR-21 · AC-2, AC-30, AC-32, AC-33, AC-69 · Needs sign-in
 
-**Request:** none
+**Request:** the `sid` cookie
 
-**Response** `200`, visitor. Sets `csrf_anon` if it is missing
-
-```json
-{ "authenticated": false, "csrfToken": "9f2c4e…" }
-```
-
-**Response** `200`, signed in
+**Response** `200`
 
 ```json
-{ "authenticated": true, "user": { "id": "3f0c2b9e-7a41-4c55-9d1e-0b8a6f2d1c34", "email": "alice@example.com", "displayName": "Alice Smith" }, "csrfToken": "9f2c4e…" }
+{ "user": { "id": "3f0c2b9e-7a41-4c55-9d1e-0b8a6f2d1c34", "email": "alice@example.com", "displayName": "Alice Smith" }, "csrfToken": "9f2c4e…" }
 ```
+
+| Error | Code | When |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | No session, or it has ended. The frontend reads this as "not signed in" |
 
 **Logic**
-1. `loadSession` finds the session, as it does on every request. Past 12 hours, or unused for 1 hour → deleted. Disabled account → all its sessions
-   deleted. `last_seen_at` is updated at most once a minute.
-2. Signed in → `getSessionUser` (the display name comes from `profiles`), and a token made from the session's secret.
-3. Visitor → a token made from the `csrf_anon` secret.
+1. `loadSession` finds the session, as it does on every request. Past 12 hours, or unused for 1 hour → deleted.
+   `last_seen_at` is updated at most once a minute.
+2. `requireAuth`: no session → 401.
+3. `getSessionUser` (the display name comes from `profiles`), and a token made from the session's secret.
 
 ---
 
@@ -343,7 +357,7 @@ F0001-US-2 · FR-13, FR-14 · AC-17 to AC-24 · Limit: 30 per 15 min per IP, 10 
 
 ### 4.5 `POST /api/auth/signin`
 
-F0002-US-1, F0002-US-3 · FR-15 to FR-19, FR-21 · AC-25 to AC-29, AC-31, AC-33, AC-35, AC-54 · Limit: 20 per 15 min
+F0002-US-1, F0002-US-3 · FR-15 to FR-19 · AC-25 to AC-29, AC-31, AC-34, AC-53 · Limit: 20 per 15 min
 per IP, 10 per IP + email
 
 **Request**
@@ -366,21 +380,20 @@ per IP, 10 per IP + email
 
 | Error | Code | When |
 |---|---|---|
-| 401 | `INVALID_CREDENTIALS` | Unknown email, wrong password or disabled account. Always the same body |
+| 401 | `INVALID_CREDENTIALS` | Unknown email or wrong password. Always the same body |
 
 **Logic** (`signIn`)
 1. `findUserByEmail`. Unknown → a dummy password check, so the timing is the same, then 401.
 2. `verifyPassword`: wrong → 401. There is no lockout; the rate limits slow down guessing.
-3. Disabled account → 401.
-4. `rotateSession`, in one transaction: delete this browser's old session, keep at most 10 sessions, insert the new
+3. `rotateSession`, in one transaction: delete this browser's old session, keep at most 10 sessions, insert the new
    session with a new CSRF secret.
-5. `safeRedirectPath` checks `returnTo`. Anything that could lead to another site, even encoded, becomes `/`.
+4. `safeRedirectPath` checks `returnTo`. Anything that could lead to another site, even encoded, becomes `/`.
 
 ---
 
 ### 4.6 `POST /api/auth/signout`
 
-F0002-US-4 · FR-23, FR-24 · AC-36 to AC-40 · No CSRF token needed without a session
+F0002-US-4 · FR-22, FR-23 · AC-35 to AC-39 · No CSRF token needed without a session
 
 **Request**
 
@@ -407,7 +420,7 @@ Without a session the message is "Already signed out."
 
 ### 4.7 `GET /api/profile`
 
-F0003-US-1 · FR-25, FR-26 · AC-41, AC-63, AC-64
+F0003-US-1 · FR-24, FR-25 · AC-40, AC-62, AC-63
 
 **Request:** none
 
@@ -423,7 +436,7 @@ F0003-US-1 · FR-25, FR-26 · AC-41, AC-63, AC-64
 
 ### 4.8 `PATCH /api/profile`
 
-F0003-US-2 · FR-9, FR-25, FR-27, FR-28 · AC-42 to AC-45 · Limit: 30 per 15 min per user
+F0003-US-2 · FR-9, FR-24, FR-26, FR-27 · AC-41 to AC-44 · Limit: 30 per 15 min per user
 
 **Request:** only the fields that change
 
