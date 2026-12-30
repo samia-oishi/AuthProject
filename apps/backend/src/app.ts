@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import express from 'express';
 import helmet from 'helmet';
 import { db } from '@/shared/database/db';
+import profileRoutes from '@/modules/profile/profile.routes';
 import signinRoutes from '@/modules/signin/signin.routes';
 import signupRoutes from '@/modules/signup/signup.routes';
 import { csrfProtection } from '@/modules/signin/csrf.middleware';
@@ -33,6 +34,7 @@ app.use(csrfProtection); // 5. POST/PATCH/DELETE: foreign Origin → 403; with a
 //    '/api/auth' here + router.post('/signup') there = POST /api/auth/signup
 app.use('/api/auth', signinRoutes); // GET /session · POST /signin · POST /signout
 app.use('/api/auth', signupRoutes); // POST /signup · POST /verify-email
+app.use('/api/profile', profileRoutes); // GET / · PATCH /
 
 // GET /api/health → is the API up, and can it reach the database?
 // If the database is down, the query throws and errorHandler answers 503.

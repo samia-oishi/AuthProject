@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type APIResponse, type PlaywrightWorkerArgs } from '@playwright/test';
-import { errorOf } from '../helpers/api-client';
+import { errorOf, patch, signIn, signUpAndVerify } from '../helpers/api-client';
 import { waitForCode } from '../helpers/mailpit';
 import { profileFields, STRONG_PASSWORD, uniqueEmail } from '../helpers/test-data';
 
@@ -81,5 +81,17 @@ test('L5 · the 11th sign-up from one IP in 1 hour → 429', async ({ playwright
     expect((await postJson(browser, '/api/auth/signup', {})).status(), `attempt ${i}`).toBe(400);
   }
   await expectRateLimited(await postJson(browser, '/api/auth/signup', { email: uniqueEmail('l5'), password: STRONG_PASSWORD, ...profileFields() }));
+  await browser.dispose();
+});
+
+test('L6 · the 31st profile edit by one user in 15 minutes → 429', async ({ playwright }) => {
+  const browser = await fromNewIp(playwright);
+  const email = uniqueEmail('l6');
+  await signUpAndVerify(browser, email);
+  const { csrfToken } = await signIn(browser, email);
+  for (let i = 1; i <= 30; i++) {
+    expect((await patch(browser, '/api/profile', { bio: `Edit ${i}` }, csrfToken)).status(), `edit ${i}`).toBe(200);
+  }
+  await expectRateLimited(await patch(browser, '/api/profile', { bio: 'One too many' }, csrfToken));
   await browser.dispose();
 });
