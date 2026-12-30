@@ -1,18 +1,17 @@
 # Technical Design Document: AuthProject
 
-Based on `frd.md` v3.5. IDs such as `F0001-US-1`, `FR-9` and `AC-10` point to that document.
+Based on `frd.md` v3.8. IDs such as `F0001-US-1`, `FR-9` and `AC-10` point to that document.
 
 ## Overview
 
 AuthProject is an email-and-password account system: an Express API with a PostgreSQL database, used by a Next.js
 website.
 
-| Feature | Endpoints | Tables added |
+| Story | Endpoints | Tables added |
 |---|---|---|
-| Technical | health, session check | `email_outbox` |
-| F0001 Sign up | sign up, verify email | `pending_signups`, `otp_codes`, `users`, `profiles` |
-| F0002 Sign in / out | sign in, sign out | `sessions` |
-| F0003 Profile | read, edit | — |
+| F0001-US-1 Sign up | health, session check, sign up, verify email | `email_outbox`, `pending_signups`, `otp_codes`, `users`, `profiles` |
+| F0001-US-2 Sign in & out | sign in, sign out | `sessions` |
+| F0001-US-3 Profile | read, edit | — |
 
 **Total:** 8 endpoints, 6 tables, 2 background jobs.
 
@@ -32,7 +31,7 @@ website.
 erDiagram
     users ||--o{ sessions : has
     users ||--o| profiles : has
-    pending_signups ||--o{ otp_codes : has
+    pending_signups ||--o| otp_codes : has
     email_outbox
 ```
 
@@ -105,12 +104,12 @@ Sign-up codes. A newer sign-up for the same email, or from the same browser, rep
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | `id` | uuid | no | `defaultRandom()` | PK |
-| `pending_signup_id` | uuid | no | — | FK `pending_signups.id`, on delete cascade |
+| `pending_signup_id` | uuid | no | — | Unique. FK `pending_signups.id`, on delete cascade |
 | `code_hash` | varchar(64) | no | — | HMAC of the code, using `OTP_PEPPER` |
 | `expires_at` | timestamptz | no | — | Created + 10 minutes |
 | `created_at` | timestamptz | no | `now()` | |
 
-- Index on `pending_signup_id`: finds the codes of a sign-up.
+- `pending_signup_id` is unique: a sign-up has one code at a time. The old code is deleted before the new one is saved.
 
 ### 3.5 `profiles`
 
@@ -181,12 +180,12 @@ any endpoint and are not repeated here.
 
 ### 4.0 Shared by every endpoint
 
-Technical · FR-2, FR-4, FR-5, FR-27, FR-28 · AC-3, AC-4, AC-64 to AC-70
+All stories · FR-2, FR-4, FR-5, FR-27, FR-28 · AC-3, AC-4, AC-64 to AC-70
 
 **Request chain:** security headers → JSON body → cookies → session check → CSRF check → sign-in check → rate limit →
 validation → controller → service.
 
-**Headers:** `Content-Type: application/json` when there is a body. `X-CSRF-Token` on every POST, PATCH and DELETE made with a
+**Headers:** `Content-Type: application/json` when there is a body. `X-CSRF-Token` on every POST and PATCH made with a
 session. Guest requests (sign up, verify email, sign in) send no token: the Origin check alone protects them (FR-5).
 
 **Error body.** `fields`, `attemptsLeft` and `retryAfter` appear only when they apply:
@@ -213,7 +212,7 @@ session. Guest requests (sign up, verify email, sign in) send no token: the Orig
 | Field | Messages |
 |---|---|
 | `email` | "Enter a valid email address." · "That email address is too long." |
-| New password | "Use at least 12 characters." · "Use at most 128 characters." · "Your password must not be your email address." |
+| New password | "Use at least 8 characters." · "Use at most 128 characters." · "Your password must not be your email address." |
 | Existing password | "Enter your password." |
 | `code` | "Enter the 6-digit code." |
 | `username` | "Choose a username." · "Use 3–30 letters, numbers or underscores." · "That username is not available." (reserved) |
@@ -224,7 +223,7 @@ session. Guest requests (sign up, verify email, sign in) send no token: the Orig
 | Field | Type | Validation |
 |---|---|---|
 | `username` | string | Trimmed, lowercased, 3–30 of `a-z 0-9 _`, not reserved |
-| `bio` | string or `null` | Trimmed, at most 280 characters. Empty becomes `null`. Stored as typed, never as HTML |
+| `bio` | string or `null` | Trimmed, at most 280 characters. Empty becomes `null`. Stored as plain text, never as HTML |
 
 **Cookies** are HttpOnly, Secure and SameSite=Lax. **Auth and profile replies** are never cached.
 
@@ -232,7 +231,7 @@ session. Guest requests (sign up, verify email, sign in) send no token: the Orig
 
 ### 4.1 `GET /api/health`
 
-Technical · FR-1, FR-2 · AC-1
+F0001-US-1 · FR-1, FR-2 · AC-1
 
 **Request:** none
 
@@ -248,7 +247,7 @@ Technical · FR-1, FR-2 · AC-1
 
 ### 4.2 `GET /api/auth/session`
 
-Technical, F0002-US-1, F0002-US-3 · FR-3, FR-20, FR-21 · AC-2, AC-30, AC-32, AC-33, AC-69 · Needs sign-in
+F0001-US-1, F0001-US-2 · FR-3, FR-20, FR-21 · AC-2, AC-30, AC-32, AC-33, AC-69 · Needs sign-in
 
 **Request:** the `sid` cookie
 
@@ -272,7 +271,7 @@ Technical, F0002-US-1, F0002-US-3 · FR-3, FR-20, FR-21 · AC-2, AC-30, AC-32, A
 
 ### 4.3 `POST /api/auth/signup`
 
-F0001-US-1 · FR-6, FR-8 to FR-12 · AC-7 to AC-16, AC-22 · Limit: 10 per hour per IP
+F0001-US-1 · FR-6, FR-8 to FR-12, FR-27 · AC-7 to AC-16, AC-22 · Limit: 10 per hour per IP
 
 **Request**
 
@@ -283,7 +282,7 @@ F0001-US-1 · FR-6, FR-8 to FR-12 · AC-7 to AC-16, AC-22 · Limit: 10 per hour 
 | Field | Type | Required | Validation |
 |---|---|---|---|
 | `email` | string | yes | Trimmed, lowercased, valid address, at most 254 characters |
-| `password` | string | yes | 12–128 characters, never trimmed, not the email |
+| `password` | string | yes | 8–128 characters, never trimmed, not the email |
 | `username` | string | yes | Profile field rules (§4.0) |
 | `bio` | string or `null` | no | Profile field rules (§4.0) |
 
@@ -307,7 +306,7 @@ F0001-US-1 · FR-6, FR-8 to FR-12 · AC-7 to AC-16, AC-22 · Limit: 10 per hour 
 5. Hash the password; create the token and the code.
 6. In one transaction: delete this browser's old sign-up; `insertPending` (with the profile fields), which
    overwrites another browser's waiting sign-up for this email (`ON CONFLICT (email) DO UPDATE`); delete that
-   row's old codes; `insertOtp`; `enqueueEmail` (`signup_otp`).
+   row's old code; `insertOtp`; `enqueueEmail` (`signup_otp`).
 
 To get a new code, the visitor signs up again. The old sign-up and its code are replaced, whichever browser
 signs up: only the newest code works.
@@ -316,7 +315,7 @@ signs up: only the newest code works.
 
 ### 4.4 `POST /api/auth/verify-email`
 
-F0001-US-2 · FR-13, FR-14 · AC-17 to AC-21, AC-23, AC-24 · Limit: 30 per 15 min per IP, 10 per sign-up cookie
+F0001-US-1 · FR-13, FR-14, FR-27 · AC-17 to AC-21, AC-23, AC-24 · Limit: 30 per 15 min per IP, 10 per sign-up cookie
 
 **Request** + `signup_token` cookie
 
@@ -353,7 +352,7 @@ F0001-US-2 · FR-13, FR-14 · AC-17 to AC-21, AC-23, AC-24 · Limit: 30 per 15 m
 
 ### 4.5 `POST /api/auth/signin`
 
-F0002-US-1, F0002-US-3 · FR-15 to FR-19 · AC-25 to AC-29, AC-31, AC-34, AC-53 · Limit: 20 per 15 min
+F0001-US-2 · FR-15 to FR-19, FR-27 · AC-25 to AC-29, AC-31, AC-34, AC-53 · Limit: 20 per 15 min
 per IP, 10 per IP + email
 
 **Request**
@@ -389,7 +388,7 @@ per IP, 10 per IP + email
 
 ### 4.6 `POST /api/auth/signout`
 
-F0002-US-4 · FR-22, FR-23 · AC-35 to AC-39 · No CSRF token needed without a session
+F0001-US-2 · FR-22, FR-23 · AC-35 to AC-39 · No CSRF token needed without a session
 
 **Request**
 
@@ -397,7 +396,8 @@ F0002-US-4 · FR-22, FR-23 · AC-35 to AC-39 · No CSRF token needed without a s
 {}
 ```
 
-**Validation:** the body must be empty. Any key, such as `scope`, → 400 `BAD_REQUEST`. There is no `GET` (404).
+**Validation:** the body must be empty. Any key, such as `scope`, → 400 `BAD_REQUEST`, with or without a
+session. There is no `GET` (404).
 
 **Response** `200`. Clears `sid`
 
@@ -416,7 +416,7 @@ Without a session the message is "Already signed out."
 
 ### 4.7 `GET /api/profile`
 
-F0003-US-1 · FR-24, FR-25 · AC-40, AC-62, AC-63
+F0001-US-3 · FR-24, FR-25 · AC-40, AC-62, AC-63
 
 **Request:** none
 
@@ -432,7 +432,7 @@ F0003-US-1 · FR-24, FR-25 · AC-40, AC-62, AC-63
 
 ### 4.8 `PATCH /api/profile`
 
-F0003-US-2 · FR-9, FR-24, FR-26, FR-27 · AC-41 to AC-44 · Limit: 30 per 15 min per user
+F0001-US-3 · FR-9, FR-24, FR-26, FR-27 · AC-41 to AC-44, AC-62, AC-63 · Limit: 30 per 15 min per user
 
 **Request:** only the fields that change
 
