@@ -31,7 +31,7 @@ app.use(csrfProtection); // 5. POST/PATCH/DELETE: foreign Origin → 403; with a
 
 // 6. Our addresses. The first part is here, the rest is in the feature's routes file:
 //    '/api/auth' here + router.post('/signup') there = POST /api/auth/signup
-app.use('/api/auth', signinRoutes); // GET /session
+app.use('/api/auth', signinRoutes); // GET /session · POST /signin · POST /signout
 app.use('/api/auth', signupRoutes); // POST /signup · POST /verify-email
 
 // GET /api/health → is the API up, and can it reach the database?
