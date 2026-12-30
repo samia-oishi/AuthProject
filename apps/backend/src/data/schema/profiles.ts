@@ -3,9 +3,9 @@ import { check, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 import { users } from './users';
 
 /**
- * Table `profiles`: the public face of a user (display name, username, bio).
- * One profile per user at most: user_id is the PRIMARY KEY, so a second one is impossible.
- * It's optional — a new user has no profile until they create one.
+ * Table `profiles`: the public face of a user (username, bio).
+ * One profile per user: user_id is the PRIMARY KEY, so a second one is impossible.
+ * It is created together with the account, at verify, from the fields typed at sign-up.
  */
 export const profiles = pgTable(
   'profiles',
@@ -13,7 +13,6 @@ export const profiles = pgTable(
     userId: uuid('user_id')
       .primaryKey() // constraint name: profiles_pkey
       .references(() => users.id, { onDelete: 'cascade' }),
-    displayName: varchar('display_name', { length: 50 }).notNull(),
     username: varchar('username', { length: 30 }).notNull().unique(), // constraint: profiles_username_unique
     bio: varchar('bio', { length: 280 }), // NULL = no bio
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

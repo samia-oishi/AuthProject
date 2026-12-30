@@ -1,4 +1,4 @@
-import { boolean, index, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import { index, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 import { users } from './users';
 
 /**
@@ -16,17 +16,16 @@ export const sessions = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    // Secret used to make this session's CSRF token. A new one on every sign-in / password change.
+    // Secret used to make this session's CSRF token. A new one on every sign-in.
     csrfSecret: text('csrf_secret').notNull(),
-    rememberMe: boolean('remember_me').notNull().default(false),
-    // Absolute end: after this the session is dead no matter what.
+    // Absolute end (12 h after sign-in): after this the session is dead no matter what.
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     // Last time this browser made a request. Too long ago → idle timeout.
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     // 45 characters = the longest way to write an IPv6 address.
     ip: varchar('ip', { length: 45 }),
-    // The browser's description of itself (shown in "my devices"). We cut it to 512 characters.
+    // The browser's description of itself. We cut it to 512 characters.
     userAgent: varchar('user_agent', { length: 512 }),
   },
   // Indexes make lookups by these columns fast ("all sessions of user X", "all expired sessions").
