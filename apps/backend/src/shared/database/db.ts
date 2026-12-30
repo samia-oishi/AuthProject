@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { env } from '@/config/env';
-import * as schema from '@/data/schema';
+import { env } from '@/shared/env';
+import * as schema from '@/shared/database/schema';
 
 /**
  * A "pool" keeps up to 10 connections to Postgres open and lends them out to requests,
