@@ -4,6 +4,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { db } from '@/shared/database/db';
 import signinRoutes from '@/modules/signin/signin.routes';
+import signupRoutes from '@/modules/signup/signup.routes';
 import { csrfProtection } from '@/modules/signin/csrf.middleware';
 import { errorHandler, notFoundHandler } from '@/shared/middleware/error.middleware';
 import { loadSession } from '@/modules/signin/session.middleware';
@@ -31,6 +32,7 @@ app.use(csrfProtection); // 5. POST/PATCH/DELETE: foreign Origin → 403; with a
 // 6. Our addresses. The first part is here, the rest is in the feature's routes file:
 //    '/api/auth' here + router.post('/signup') there = POST /api/auth/signup
 app.use('/api/auth', signinRoutes); // GET /session
+app.use('/api/auth', signupRoutes); // POST /signup · POST /verify-email
 
 // GET /api/health → is the API up, and can it reach the database?
 // If the database is down, the query throws and errorHandler answers 503.
