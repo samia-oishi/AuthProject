@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { useHydrated } from '@/shared/use-hydrated';
 import { getSession } from './signin.api';
 
 /** The React Query "key" of the session. Anything that changes who is signed in refreshes it. */
@@ -15,12 +16,17 @@ export const SESSION_QUERY_KEY = ['session'] as const;
  * the backend checks the session on every request no matter what the page shows.
  */
 export function useAuth() {
+  const hydrated = useHydrated();
   const query = useQuery({
     queryKey: SESSION_QUERY_KEY,
     queryFn: getSession,
     staleTime: 30_000, // reuse the answer for 30 s before asking again
     refetchOnWindowFocus: true, // coming back to this tab? ask again (another tab may have signed out)
   });
+
+  // The server's HTML can't know who you are, so it always says "still checking". React's first
+  // drawing in the browser must match that HTML ("hydration"), even if the answer is already here.
+  if (!hydrated) return { user: null, isAuthenticated: false, isLoading: true, error: null };
 
   const session = query.data; // null = a guest (the backend said 401)
   return {

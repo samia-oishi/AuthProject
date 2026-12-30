@@ -8,7 +8,7 @@ import { HOME_IDS } from '@/shared/testids';
 
 /** The home page's main block. */
 export function HomeHero() {
-  const { error } = useAuth();
+  const { user, error } = useAuth();
 
   return (
     <section className="mx-auto flex max-w-2xl flex-col items-center gap-6 px-4 py-20 text-center">
@@ -26,12 +26,16 @@ export function HomeHero() {
         </Alert>
       )}
 
-      <div className="flex gap-3">
-        <ButtonLink href={ROUTES.SIGN_UP}>Create an account</ButtonLink>
-        <ButtonLink href={ROUTES.SIGN_IN} variant="secondary">
-          Sign in
-        </ButtonLink>
-      </div>
+      {user ? (
+        <ButtonLink href={ROUTES.PROFILE}>Go to your profile</ButtonLink>
+      ) : (
+        <div className="flex gap-3">
+          <ButtonLink href={ROUTES.SIGN_UP}>Create an account</ButtonLink>
+          <ButtonLink href={ROUTES.SIGN_IN} variant="secondary">
+            Sign in
+          </ButtonLink>
+        </div>
+      )}
     </section>
   );
 }
