@@ -1,11 +1,11 @@
 'use client';
 
 import { useAuth } from '@/modules/signin/use-auth';
+import { ProfileCard } from './ProfileCard';
 import { PROFILE_PAGE_IDS } from '@/shared/testids';
 
 /**
- * "/profile": the signed-in user's page. For now it only says who you are.
- * The profile story (F0001-US-3) adds its card here.
+ * "/profile": the signed-in user's page: who you are, then the profile card.
  */
 export function ProfilePage() {
   const { user } = useAuth();
@@ -24,6 +24,9 @@ export function ProfilePage() {
           )}
         </p>
       </div>
+
+      {/* key: another person signing in on this browser gets a fresh card, not the last one's open form. */}
+      {user && <ProfileCard key={user.id} />}
     </section>
   );
 }
