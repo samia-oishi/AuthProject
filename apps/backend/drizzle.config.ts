@@ -7,7 +7,7 @@ import { defineConfig } from 'drizzle-kit';
 config({ path: process.env.ENV_FILE ?? '.env', override: true, quiet: true });
 
 export default defineConfig({
-  schema: './src/data/schema/index.ts', // where our tables are described
+  schema: './src/data/schema.ts', // where our tables are described
   out: './drizzle', // where the generated SQL migration files go
   dialect: 'postgresql',
   dbCredentials: { url: process.env.DATABASE_URL! },

@@ -1,0 +1,65 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* shadcn has dark: styles. We have no dark mode, so they only apply inside a .dark element (= never, for now). */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design tokens: every color the site uses, in one place.
+ * Tailwind turns each --color-NAME into classes: bg-NAME, text-NAME, border-NAME, ring-NAME…
+ * The names are the ones shadcn's components (components/ui) expect. "X-foreground" = the text on top of X.
+ *
+ * RULE: no color is named "base". Use these names only.
+ */
+@theme {
+  /* Page and text */
+  --color-background: #f8fafc; /* page background */
+  --color-foreground: #0f172a; /* main text */
+  --color-muted: #f1f5f9; /* quiet grey areas */
+  --color-muted-foreground: #475569; /* secondary text */
+
+  /* Boxes: cards, header, dialogs */
+  --color-card: #ffffff;
+  --color-card-foreground: #0f172a;
+
+  /* Buttons and links */
+  --color-primary: #4f46e5;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #f1f5f9;
+  --color-secondary-foreground: #0f172a;
+  --color-accent: #eef2ff; /* light highlight, hover */
+  --color-accent-foreground: #4338ca;
+
+  /* Lines */
+  --color-border: #e2e8f0;
+  --color-input: #e2e8f0; /* the border of a form field */
+  --color-ring: #4f46e5; /* the glow around the focused element */
+
+  /* Feedback */
+  --color-destructive: #b91c1c;
+  --color-destructive-soft: #fef2f2;
+  --color-success: #15803d;
+  --color-success-soft: #f0fdf4;
+  --color-warning: #b45309;
+  --color-warning-soft: #fffbeb;
+
+  /* One font size of our own, so we never need Tailwind's "text-base" (it is a size, not a color,
+     but we avoid the word "base" everywhere to keep the rule simple). */
+  --text-md: 1rem;
+  --text-md--line-height: 1.5rem;
+
+  /* Fonts from app/layout.tsx */
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* A border without its own color gets our line color. */
+@layer base {
+  * {
+    @apply border-border;
+  }
+}
+
+body {
+  @apply bg-background text-foreground font-sans antialiased;
+}

@@ -13,7 +13,6 @@ declare global {
         id: string;
         userId: string;
         csrfSecret: string;
-        rememberMe: boolean;
         expiresAt: Date;
         lastSeenAt: Date;
       };

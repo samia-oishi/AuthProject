@@ -15,12 +15,3 @@ pool.on('error', (error) => console.error('[db] idle connection error:', error.m
 
 /** The Drizzle client. Every query in the app goes through `db`. */
 export const db = drizzle({ client: pool, schema });
-
-/**
- * The `tx` object you get inside db.transaction(async (tx) => { … }).
- * Helper functions accept it so their query joins the caller's transaction.
- */
-export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-/** "Either the normal db or a transaction" — lets one helper work both ways. */
-export type DbOrTx = typeof db | Tx;
