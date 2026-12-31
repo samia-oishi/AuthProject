@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import { check, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 
 /**
  * Table `users`: one row per VERIFIED account.
@@ -17,15 +17,6 @@ export const users = pgTable(
     email: varchar('email', { length: 254 }).notNull().unique(),
     // The argon2id hash of the password — NEVER the password itself.
     passwordHash: text('password_hash').notNull(),
-    // false = disabled account (no admin yet, but the session middleware already respects it).
-    isActive: boolean('is_active').notNull().default(true),
-    // Wrong passwords in a row. Reset by a successful sign-in, or when a lock expires.
-    failedAttempts: integer('failed_attempts').notNull().default(0),
-    // How many times this account got locked. Makes each next lock longer. Reset on success.
-    lockCount: integer('lock_count').notNull().default(0),
-    // While this is in the future, sign-in is refused. null = not locked.
-    lockedUntil: timestamp('locked_until', { withTimezone: true }),
-    passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     // $onUpdate: Drizzle sets this to "now" whenever it updates the row.
     updatedAt: timestamp('updated_at', { withTimezone: true })

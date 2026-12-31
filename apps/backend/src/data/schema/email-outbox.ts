@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { check, index, integer, jsonb, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 
 /** The kinds of email we send. Each one has a template in src/email/templates/. */
-export const EMAIL_TEMPLATES = ['signup_otp', 'password_reset_otp', 'password_changed', 'account_deleted'] as const;
+export const EMAIL_TEMPLATES = ['signup_otp'] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
 /**
@@ -10,8 +10,8 @@ export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
  * A request never sends email itself. It inserts a row here (in the same transaction as its other
  * writes) and the worker process sends it, retrying if the mail server is down.
  *
- * No foreign key to users on purpose: the "your account was deleted" email must still be sent
- * after the user row is gone.
+ * No foreign key to users on purpose: a sign-up code goes to an email address that has no
+ * account yet.
  */
 export const emailOutbox = pgTable(
   'email_outbox',
@@ -38,7 +38,7 @@ export const emailOutbox = pgTable(
   (t) => [
     check(
       'email_outbox_template_check',
-      sql`${t.template} in ('signup_otp', 'password_reset_otp', 'password_changed', 'account_deleted')`,
+      sql`${t.template} in ('signup_otp')`,
     ),
     check('email_outbox_status_check', sql`${t.status} in ('pending', 'processing', 'sent', 'failed')`),
     index('email_outbox_due_idx').on(t.status, t.nextAttemptAt),
