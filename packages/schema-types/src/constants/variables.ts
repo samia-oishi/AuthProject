@@ -11,18 +11,14 @@ const DAY = 24 * HOUR;
 export const COOKIE_NAMES = {
   SESSION: 'sid', // "you are signed in" — holds the random session ID
   SIGNUP_TOKEN: 'signup_token', // links this browser to its pending sign-up
-  RESET_TOKEN: 'reset_token', // links this browser to its password reset
-  CSRF_ANON: 'csrf_anon', // CSRF secret for visitors who are not signed in
 } as const;
 
 /** The header the frontend must send the CSRF token in. (Express reads headers in lowercase.) */
 export const CSRF_HEADER_NAME = 'x-csrf-token';
 
 export const SESSION = {
-  DEFAULT_TTL_MS: 12 * HOUR, // board: session lives 12 h…
-  REMEMBER_ME_TTL_MS: 30 * DAY, // …or 30 days with "remember me"
-  IDLE_TIMEOUT_MS: 1 * HOUR, // signed out after 1 h of doing nothing…
-  REMEMBER_ME_IDLE_TIMEOUT_MS: 7 * DAY, // …or 7 days with "remember me"
+  TTL_MS: 12 * HOUR, // board: a session lives at most 12 h
+  IDLE_TIMEOUT_MS: 1 * HOUR, // signed out after 1 h of doing nothing
   TOUCH_INTERVAL_MS: 1 * MINUTE, // board: update last_seen_at at most once a minute
   MAX_PER_USER: 10, // board: 10 sessions max → the oldest is deleted
 } as const;
@@ -31,27 +27,12 @@ export const SIGNUP = {
   PENDING_TTL_MS: 30 * MINUTE, // board: a pending sign-up lives 30 min
   OTP_TTL_MS: 10 * MINUTE, // board: a code lives 10 min
   MAX_WRONG_CODES: 5, // board: 5 wrong codes → start again
-  RESEND_COOLDOWN_MS: 60 * SECOND, // board: wait 60 s between "resend code"
-  MAX_CODE_EMAILS_PER_HOUR: 3, // board: max 3 code emails per hour per email
-} as const;
-
-export const PASSWORD_RESET = {
-  PENDING_TTL_MS: 30 * MINUTE, // the whole reset must be finished within 30 min
-  OTP_TTL_MS: 10 * MINUTE,
-  MAX_WRONG_CODES: 5,
-  RESEND_COOLDOWN_MS: 60 * SECOND,
-  MAX_SENDS: 3, // a single reset can send at most 3 codes (first one + 2 resends)
+  MAX_CODE_EMAILS_PER_HOUR: 3, // board: max 3 code emails per hour per email (signing up again sends a new one)
 } as const;
 
 export const PASSWORD = {
-  MIN_LENGTH: 12,
+  MIN_LENGTH: 8,
   MAX_LENGTH: 128,
-} as const;
-
-export const LOCKOUT = {
-  THRESHOLD: 5, // 5 wrong passwords in a row → locked
-  BASE_LOCK_MS: 1 * MINUTE, // first lock 1 min, then 2, 4, 8 … ("short and growing")
-  MAX_LOCK_MS: 60 * MINUTE, // never longer than 1 hour
 } as const;
 
 export const OUTBOX = {

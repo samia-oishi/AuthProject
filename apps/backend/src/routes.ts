@@ -1,11 +1,10 @@
 import { Router } from 'express';
-import healthRoutes from '@/modules/health/health.routes';
+import signinRoutes from '@/modules/auth/F0001-US-2-signin/signin.routes';
 
 /**
- * Every feature has its own router. This file plugs them in under /api (see app.ts).
- * Example: healthRoutes has router.get('/') and is mounted at '/health'
- *          → the full URL is GET /api/health
+ * Every feature's router. app.ts puts this one at /api, and each address is made of three parts:
+ *   '/api' in app.ts + '/auth' here + router.get('/session') in the feature = GET /api/auth/session
  */
 export const apiRouter = Router();
 
-apiRouter.use('/health', healthRoutes); // step 2
+apiRouter.use('/auth', signinRoutes); // GET /session

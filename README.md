@@ -6,7 +6,7 @@ It is a monorepo (one repository holding several projects), run with Turborepo:
 
 - [`apps/backend`](apps/backend): the API (Express, PostgreSQL)
 - [`apps/frontend`](apps/frontend): the website (Next.js)
-- [`packages/contracts`](packages/contracts): rules and types shared by both
+- [`packages/schema-types`](packages/schema-types): rules and types shared by both
 
 ## Documents
 

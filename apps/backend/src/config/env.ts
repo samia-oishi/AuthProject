@@ -25,7 +25,6 @@ const EnvSchema = z.object({
   SMTP_USER: z.string().default(''),
   SMTP_PASS: z.string().default(''),
   MAIL_FROM: z.string().min(1),
-  HIBP_ENABLED: z.stringbool().default(true),
   RATE_LIMIT_MULTIPLIER: z.coerce.number().positive().default(1),
   RUN_WORKER_IN_PROCESS: z.stringbool().default(false),
 });

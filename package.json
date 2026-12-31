@@ -12,7 +12,8 @@
     "dev:frontend": "turbo run dev --filter=frontend",
     "build": "turbo run build",
     "check-types": "turbo run check-types",
-    "lint": "turbo run lint"
+    "lint": "turbo run lint",
+    "test": "npm run test -w backend && npm run test -w frontend"
   },
   "devDependencies": {
     "turbo": "^2.11.17"

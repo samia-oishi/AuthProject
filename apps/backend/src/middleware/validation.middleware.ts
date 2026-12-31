@@ -1,16 +1,16 @@
 import type { RequestHandler } from 'express';
 import type { ZodType } from 'zod';
-import { ERROR_CODES } from '@repo/contracts/constants/error-codes';
-import { MESSAGES } from '@repo/contracts/constants/messages';
+import { ERROR_CODES } from '@repo/schema-types/constants/error-codes';
+import { MESSAGES } from '@repo/schema-types/constants/messages';
 import { createError } from '@/middleware/error.middleware';
 
 /**
  * Checks the request with a zod schema BEFORE the controller runs.
  *
- *   router.post('/signup', validate(SignupBodySchema), signupController)
+ *   router.post('/signup', validate(SignUpPayloadValidationSchema), signupController)
  *
- * - Bad input → 400 VALIDATION_ERROR with one message per field:
- *     { "error": { "code": "VALIDATION_ERROR", "message": "...", "fields": { "email": "Enter a valid email address." } } }
+ * - Bad input → 400 BAD_REQUEST with one message per field:
+ *     { "error": { "code": "BAD_REQUEST", "message": "...", "fields": { "email": "Enter a valid email address." } } }
  * - Good input → the cleaned-up data (trimmed, lowercased, defaults filled in) is put in
  *   res.locals.validated for the controller to use.
  *
@@ -29,7 +29,7 @@ export const validate =
         const key = issue.path.join('.') || '_form';
         fields[key] ??= issue.message; // keep only the FIRST message for each field
       }
-      throw createError.badRequest(ERROR_CODES.VALIDATION_ERROR, MESSAGES.VALIDATION_ERROR, { fields });
+      throw createError.badRequest(ERROR_CODES.BAD_REQUEST, MESSAGES.BAD_REQUEST, { fields });
     }
 
     res.locals.validated = result.data;

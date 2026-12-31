@@ -1,7 +1,7 @@
 import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
-import { ERROR_CODES, type ErrorCode } from '@repo/contracts/constants/error-codes';
-import { MESSAGES } from '@repo/contracts/constants/messages';
-import { isDatabaseUnavailable } from '@/utils/db-errors.utils';
+import { ERROR_CODES, type ErrorCode } from '@repo/schema-types/constants/error-codes';
+import { MESSAGES } from '@repo/schema-types/constants/messages';
+import { errorForLog, isDatabaseUnavailable } from '@/utils/db-errors.utils';
 
 /** Extra things an error can carry. */
 type AppErrorOptions = {
@@ -72,10 +72,10 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     error.options.clearCookies?.forEach((clear) => clear(res));
     if (error.options.logDetails) console.warn(`[${status}] ${req.method} ${req.path} — ${error.options.logDetails}`);
   } else if (error?.type === 'entity.parse.failed') {
-    // 2. express.json() couldn't read the body, e.g. '{bad'
+    // 2. express.json() couldn't read the body, e.g. '{bad' → the same 400 as a bad field, with no `fields`
     status = 400;
-    code = ERROR_CODES.INVALID_JSON;
-    message = MESSAGES.INVALID_JSON;
+    code = ERROR_CODES.BAD_REQUEST;
+    message = MESSAGES.BAD_REQUEST;
   } else if (error?.type === 'entity.too.large') {
     // 3. Body bigger than the 10 kb limit set in app.ts
     status = 413;
@@ -86,10 +86,10 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     status = 503;
     code = ERROR_CODES.SERVICE_UNAVAILABLE;
     message = MESSAGES.SERVICE_UNAVAILABLE;
-    console.error(`[503] ${req.method} ${req.path} — database unavailable:`, (error as Error).message);
+    console.error(`[503] ${req.method} ${req.path} — database unavailable:`, errorForLog(error));
   } else {
-    // 5. Anything else is a bug. Log everything for us, tell the user nothing specific.
-    console.error(`[500] ${req.method} ${req.path}`, error);
+    // 5. Anything else is a bug. Log it for us (without saved values), tell the user nothing specific.
+    console.error(`[500] ${req.method} ${req.path}`, errorForLog(error));
   }
 
   res.status(status).json({ error: { code, message, ...(fields && { fields }), ...extra } });

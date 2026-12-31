@@ -37,3 +37,15 @@ export function isDatabaseUnavailable(error: unknown): boolean {
     code === '53300' // too many connections
   );
 }
+
+/**
+ * What we may write to the log about an error.
+ * When a query fails, Drizzle's error text contains every value we tried to save: emails, password
+ * hashes, even the 6-digit code. So for those we log only the SQL (it has $1, $2… instead of the
+ * values) and the reason Postgres gave. Other errors are logged as they are.
+ */
+export function errorForLog(error: unknown): unknown {
+  const e = error as { query?: unknown; params?: unknown; cause?: { message?: string; code?: string; stack?: string } } | null;
+  if (typeof e?.query !== 'string' || !('params' in e)) return error;
+  return { query: e.query, reason: e.cause?.message || e.cause?.code, code: e.cause?.code, stack: e.cause?.stack };
+}

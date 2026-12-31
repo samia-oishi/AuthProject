@@ -16,6 +16,10 @@ build/
 out/
 coverage/
 
+# Test output
+test-results/
+playwright-report/
+
 # Logs
 *.log
 npm-debug.log*
