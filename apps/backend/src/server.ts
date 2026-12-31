@@ -1,6 +1,7 @@
 import { app } from '@/app';
-import { env } from '@/config/env';
-import { pool } from '@/data/db';
+import { env } from '@/shared/env';
+import { pool } from '@/shared/database/db';
+import { startWorkers } from '@/worker';
 
 /**
  * The entry point: `npm run dev -w backend` runs this file.
@@ -15,13 +16,17 @@ const server = app.listen(env.PORT, (error) => {
   console.log(`✅ API listening on http://localhost:${env.PORT}/api`);
 });
 
+// The tests run the email worker inside the API process (see testplan.md). Normally it's separate.
+const stopWorkers = env.RUN_WORKER_IN_PROCESS ? startWorkers() : undefined;
+
 /** Ctrl+C sends SIGINT; Docker/hosting sends SIGTERM. Finish open requests, close the DB, exit. */
-function shutdown(signal: string) {
+async function shutdown(signal: string) {
   console.log(`\n${signal} received, shutting down…`);
+  await stopWorkers?.();
   server.close(async () => {
     await pool.end(); // close every database connection
     process.exit(0);
   });
 }
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));

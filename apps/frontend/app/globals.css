@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens: every color the site uses, in one place.
+ * Tailwind turns each --color-NAME into classes: bg-NAME, text-NAME, border-NAME, ring-NAME…
+ *
+ * RULE: no color is named "base". Use these names only.
+ */
+@theme {
+  /* Brand: buttons and links */
+  --color-brand: #4f46e5;
+  --color-brand-strong: #4338ca; /* hover */
+  --color-brand-soft: #eef2ff; /* light highlight */
+
+  /* Page, cards and text */
+  --color-canvas: #f8fafc; /* page background */
+  --color-surface: #ffffff; /* cards, header, dialogs */
+  --color-ink: #0f172a; /* main text */
+  --color-muted: #475569; /* secondary text */
+  --color-line: #e2e8f0; /* borders */
+
+  /* Feedback */
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fef2f2;
+  --color-success: #15803d;
+  --color-success-soft: #f0fdf4;
+  --color-warning: #b45309;
+  --color-warning-soft: #fffbeb;
+
+  /* One font size of our own, so we never need Tailwind's "text-base" (it is a size, not a color,
+     but we avoid the word "base" everywhere to keep the rule simple). */
+  --text-md: 1rem;
+  --text-md--line-height: 1.5rem;
+
+  /* Fonts from app/layout.tsx */
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  @apply bg-canvas text-ink font-sans antialiased;
+}
